@@ -1,0 +1,92 @@
+# PostgreSQL values for OrbStack k8s
+# 作为所有业务的统一主数据库
+
+global:
+  postgresql:
+    auth:
+      # 管理员用户名
+      postgresPassword: "admin123"  # 生产环境请使用强密码或 Secret
+      # 应用数据库
+      username: "appuser"
+      password: "appuser123"  # 生产环境请使用强密码或 Secret
+      database: "appdb"
+
+# 架构：单实例（开发环境足够）
+architecture: standalone
+
+# 主节点配置
+primary:
+  # 持久化存储
+  persistence:
+    enabled: true
+    storageClass: ""  # 使用默认 StorageClass
+    size: 20Gi
+    accessModes:
+      - ReadWriteOnce
+
+  # 资源配置
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+
+  # Pod 反亲和性（单节点环境不需要）
+  podAntiAffinity:
+    enabled: false
+
+  # 初始化脚本（可选，用于创建多个业务库）
+  initdb:
+    scripts:
+      init_databases.sql: |
+        -- 健康平台数据库
+        CREATE DATABASE health_db OWNER appuser;
+        GRANT ALL PRIVILEGES ON DATABASE health_db TO appuser;
+
+        -- 股票推荐数据库
+        CREATE DATABASE stock_db OWNER appuser;
+        GRANT ALL PRIVILEGES ON DATABASE stock_db TO appuser;
+
+        -- 学习助手数据库
+        CREATE DATABASE learn_db OWNER appuser;
+        GRANT ALL PRIVILEGES ON DATABASE learn_db TO appuser;
+
+        -- AI 服务数据库
+        CREATE DATABASE ai_db OWNER appuser;
+        GRANT ALL PRIVILEGES ON DATABASE ai_db TO appuser;
+
+# Metrics 配置（Prometheus 监控）
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    namespace: data
+    labels:
+      release: monitoring
+
+# 服务配置
+service:
+  type: ClusterIP
+  ports:
+    postgresql: 5432
+
+# 网络策略（开发环境可以先关闭）
+networkPolicy:
+  enabled: false
+
+# PostgreSQL 配置参数优化
+postgresqlConfiguration:
+  max_connections: 200
+  shared_buffers: 512MB
+  effective_cache_size: 1536MB
+  maintenance_work_mem: 128MB
+  checkpoint_completion_target: 0.9
+  wal_buffers: 16MB
+  default_statistics_target: 100
+  random_page_cost: 1.1
+  effective_io_concurrency: 200
+  work_mem: 2621kB
+  min_wal_size: 1GB
+  max_wal_size: 4GB

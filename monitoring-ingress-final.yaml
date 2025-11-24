@@ -1,0 +1,166 @@
+---
+# 统一的监控服务 Ingress 配置
+# 使用路径重写来支持子路径访问
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monitoring-unified
+  namespace: observability
+  annotations:
+    # SSL 配置
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+
+    # 禁用 SSL 重定向（Cloudflare 已处理）
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+
+    # 超时设置（监控查询可能需要较长时间）
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+
+    # 最大请求体大小
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+
+spec:
+  ingressClassName: nginx
+
+  tls:
+  - hosts:
+    - monitor.omniverseai.net
+    secretName: monitor-tls
+
+  rules:
+  - host: monitor.omniverseai.net
+    http:
+      paths:
+      # 根路径 - 指向 Grafana
+      - path: /
+        pathType: Exact
+        backend:
+          service:
+            name: monitoring-grafana
+            port:
+              number: 80
+
+      # Grafana 服务
+      - path: /grafana
+        pathType: Prefix
+        backend:
+          service:
+            name: monitoring-grafana
+            port:
+              number: 80
+
+      # Prometheus 服务
+      - path: /prometheus
+        pathType: Prefix
+        backend:
+          service:
+            name: monitoring-kube-prometheus-prometheus
+            port:
+              number: 9090
+
+      # Alertmanager 服务
+      - path: /alertmanager
+        pathType: Prefix
+        backend:
+          service:
+            name: monitoring-kube-prometheus-alertmanager
+            port:
+              number: 9093
+
+---
+# Grafana 专用 Ingress - 使用路径重写
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monitoring-grafana-rewrite
+  namespace: observability
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - monitor.omniverseai.net
+    secretName: monitor-tls
+  rules:
+  - host: monitor.omniverseai.net
+    http:
+      paths:
+      - path: /grafana(/|$)(.*)
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: monitoring-grafana
+            port:
+              number: 80
+
+---
+# Prometheus 专用 Ingress - 使用路径重写
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monitoring-prometheus-rewrite
+  namespace: observability
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - monitor.omniverseai.net
+    secretName: monitor-tls
+  rules:
+  - host: monitor.omniverseai.net
+    http:
+      paths:
+      - path: /prometheus(/|$)(.*)
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: monitoring-kube-prometheus-prometheus
+            port:
+              number: 9090
+
+---
+# Alertmanager 专用 Ingress - 使用路径重写
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monitoring-alertmanager-rewrite
+  namespace: observability
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    nginx.ingress.kubernetes.io/rewrite-target: /$2
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - monitor.omniverseai.net
+    secretName: monitor-tls
+  rules:
+  - host: monitor.omniverseai.net
+    http:
+      paths:
+      - path: /alertmanager(/|$)(.*)
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: monitoring-kube-prometheus-alertmanager
+            port:
+              number: 9093

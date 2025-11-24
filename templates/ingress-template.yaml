@@ -1,0 +1,141 @@
+# ============================================================================
+# K8s Ingress 配置模板
+# 用于快速添加新的子域名服务
+# ============================================================================
+
+# 使用方法:
+# 1. 复制此文件并重命名为 <namespace>-ingress.yaml
+# 2. 替换所有 <PLACEHOLDERS> 为实际值
+# 3. kubectl apply -f <namespace>-ingress.yaml
+
+---
+# Namespace (如已存在可删除此部分)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: <NAMESPACE>  # 例如: health, stock, learn, ai
+  labels:
+    name: <NAMESPACE>
+    environment: production
+
+---
+# Ingress 配置
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: <NAMESPACE>
+  namespace: <NAMESPACE>
+  annotations:
+    # 最大请求体大小 (根据业务调整)
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+
+    # SSL 重定向 (Cloudflare 已处理 SSL,设为 false)
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+
+    # 超时设置 (可选,AI 服务等可能需要更长时间)
+    # nginx.ingress.kubernetes.io/proxy-connect-timeout: "60"
+    # nginx.ingress.kubernetes.io/proxy-send-timeout: "60"
+    # nginx.ingress.kubernetes.io/proxy-read-timeout: "60"
+
+    # CORS 配置 (如需跨域访问)
+    # nginx.ingress.kubernetes.io/enable-cors: "true"
+    # nginx.ingress.kubernetes.io/cors-allow-origin: "https://www.omniverseai.net"
+    # nginx.ingress.kubernetes.io/cors-allow-methods: "GET, POST, PUT, DELETE, OPTIONS"
+
+    # 限流配置 (可选)
+    # nginx.ingress.kubernetes.io/limit-rps: "100"
+
+    # WebSocket 支持 (如需要)
+    # nginx.ingress.kubernetes.io/websocket-services: "<SERVICE_NAME>"
+
+spec:
+  ingressClassName: nginx
+
+  rules:
+  # 主域名规则
+  - host: <SUBDOMAIN>.omniverseai.net  # 例如: health.omniverseai.net
+    http:
+      paths:
+      - path: /
+        pathType: Prefix
+        backend:
+          service:
+            name: <SERVICE_NAME>  # Service 名称,例如: health-api
+            port:
+              number: 80  # Service 端口,通常是 80
+
+  # 可选: 添加额外的域名别名
+  # - host: <ALIAS>.omniverseai.net
+  #   http:
+  #     paths:
+  #     - path: /
+  #       pathType: Prefix
+  #       backend:
+  #         service:
+  #           name: <SERVICE_NAME>
+  #           port:
+  #             number: 80
+
+---
+# 可选: TLS 配置 (如果在 K8s 内部处理 SSL)
+# 如果使用 Cloudflare,通常不需要此部分
+# spec:
+#   tls:
+#   - hosts:
+#     - <SUBDOMAIN>.omniverseai.net
+#     secretName: <NAMESPACE>-tls  # TLS 证书 Secret
+
+# ============================================================================
+# 示例配置
+# ============================================================================
+
+# 示例 1: 健康平台
+# NAMESPACE: health
+# SUBDOMAIN: health
+# SERVICE_NAME: health-api
+#
+# 结果: https://health.omniverseai.net → health-api.health:80
+
+# 示例 2: 股票推荐
+# NAMESPACE: stock
+# SUBDOMAIN: stock
+# SERVICE_NAME: stock-api
+#
+# 结果: https://stock.omniverseai.net → stock-api.stock:80
+
+# 示例 3: AI 服务 (需要更长超时和更大请求体)
+# NAMESPACE: ai
+# SUBDOMAIN: ai
+# SERVICE_NAME: ai-api
+# 额外注解:
+#   nginx.ingress.kubernetes.io/proxy-body-size: "100m"
+#   nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+#
+# 结果: https://ai.omniverseai.net → ai-api.ai:80
+
+# ============================================================================
+# 部署步骤
+# ============================================================================
+#
+# 1. 创建应用 Deployment 和 Service
+#    kubectl apply -f <namespace>-deployment.yaml
+#
+# 2. 应用 Ingress 配置
+#    kubectl apply -f <namespace>-ingress.yaml
+#
+# 3. 验证 Ingress 创建成功
+#    kubectl get ingress -n <namespace>
+#
+# 4. 本地测试路由
+#    curl -H "Host: <subdomain>.omniverseai.net" http://127.0.0.1:30080
+#
+# 5. 在 Cloudflare 添加 DNS 记录
+#    类型: A
+#    名称: <subdomain>
+#    内容: 你的服务器 IP
+#    Proxy: 开启 (橙色云朵)
+#
+# 6. 外部测试访问
+#    curl -I https://<subdomain>.omniverseai.net
+#
+# ============================================================================

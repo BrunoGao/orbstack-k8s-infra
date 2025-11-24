@@ -1,0 +1,64 @@
+---
+# 统一的监控服务 Ingress 配置
+# 支持基于路径的路由到不同的监控服务
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monitoring-unified
+  namespace: observability
+  annotations:
+    # SSL 配置
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+
+    # SSL 重定向
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+
+    # 超时设置（监控查询可能需要较长时间）
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+
+    # 最大请求体大小
+    nginx.ingress.kubernetes.io/proxy-body-size: "50m"
+
+    # 使用 app-root 重定向根路径到 Grafana
+    nginx.ingress.kubernetes.io/app-root: /grafana
+
+spec:
+  ingressClassName: nginx
+
+  tls:
+  - hosts:
+    - monitor.omniverseai.net
+    secretName: monitor-tls
+
+  rules:
+  - host: monitor.omniverseai.net
+    http:
+      paths:
+      # Grafana 服务（不重写路径，因为配置了 serve_from_sub_path）
+      - path: /grafana
+        pathType: Prefix
+        backend:
+          service:
+            name: monitoring-grafana
+            port:
+              number: 80
+
+      # Prometheus 服务（不重写路径，externalUrl 已配置）
+      - path: /prometheus
+        pathType: Prefix
+        backend:
+          service:
+            name: monitoring-kube-prometheus-prometheus
+            port:
+              number: 9090
+
+      # Alertmanager 服务（不重写路径，externalUrl 已配置）
+      - path: /alertmanager
+        pathType: Prefix
+        backend:
+          service:
+            name: monitoring-kube-prometheus-alertmanager
+            port:
+              number: 9093

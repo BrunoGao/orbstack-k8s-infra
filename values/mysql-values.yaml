@@ -1,0 +1,89 @@
+# MySQL values for OrbStack k8s
+# 可选组件：仅在有历史项目或三方组件依赖 MySQL 时安装
+
+# 架构：standalone（单机模式）
+architecture: standalone
+
+auth:
+  rootPassword: "root123"  # 生产环境请使用强密码或 Secret
+  database: "appdb"
+  username: "appuser"
+  password: "appuser123"  # 生产环境请使用强密码或 Secret
+
+# Primary 配置
+primary:
+  # 持久化
+  persistence:
+    enabled: true
+    storageClass: ""  # 使用默认 StorageClass
+    size: 20Gi
+    accessModes:
+      - ReadWriteOnce
+
+  # 资源配置
+  resources:
+    requests:
+      cpu: 250m
+      memory: 512Mi
+    limits:
+      cpu: 2000m
+      memory: 2Gi
+
+  # MySQL 配置
+  configuration: |-
+    [mysqld]
+    default_authentication_plugin=mysql_native_password
+    skip-name-resolve
+    explicit_defaults_for_timestamp
+    basedir=/opt/bitnami/mysql
+    plugin_dir=/opt/bitnami/mysql/lib/plugin
+    port=3306
+    socket=/opt/bitnami/mysql/tmp/mysql.sock
+    datadir=/bitnami/mysql/data
+    tmpdir=/opt/bitnami/mysql/tmp
+    max_allowed_packet=16M
+    bind-address=0.0.0.0
+    pid-file=/opt/bitnami/mysql/tmp/mysqld.pid
+    log-error=/opt/bitnami/mysql/logs/mysqld.log
+    character-set-server=UTF8MB4
+    collation-server=utf8mb4_unicode_ci
+    slow_query_log=1
+    slow_query_log_file=/opt/bitnami/mysql/logs/mysqld-slow.log
+    long_query_time=2
+
+    [client]
+    port=3306
+    socket=/opt/bitnami/mysql/tmp/mysql.sock
+    default-character-set=UTF8MB4
+    plugin_dir=/opt/bitnami/mysql/lib/plugin
+
+  # 初始化脚本（创建多个业务库）
+  initdbScripts:
+    init_databases.sql: |
+      -- 创建业务数据库（如果需要）
+      CREATE DATABASE IF NOT EXISTS legacy_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+      GRANT ALL PRIVILEGES ON legacy_db.* TO 'appuser'@'%';
+      FLUSH PRIVILEGES;
+
+# 服务配置
+service:
+  type: ClusterIP
+  ports:
+    mysql: 3306
+
+# Metrics 配置（Prometheus 监控）
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    namespace: data
+    labels:
+      release: monitoring
+
+# 网络策略（开发环境可以先关闭）
+networkPolicy:
+  enabled: false
+
+# 不启用副本
+secondary:
+  replicaCount: 0

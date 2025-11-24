@@ -1,0 +1,255 @@
+# kube-prometheus-stack values for OrbStack k8s (优化版 - 加速部署)
+# 统一的监控和告警平台
+
+# Prometheus 配置
+prometheus:
+  enabled: true
+
+  prometheusSpec:
+    # 数据保留时间
+    retention: 15d
+    retentionSize: "10GB"
+
+    # 持久化存储
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: ""  # 使用默认 StorageClass
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 20Gi
+
+    # 资源配置
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: 2000m
+        memory: 2Gi
+
+    # 监控所有 namespace 的 ServiceMonitor
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+
+    # 子路径配置（支持 /prometheus 访问）
+    externalUrl: "https://monitor.omniverseai.net/prometheus"
+    routePrefix: /
+
+    # 额外的抓取配置（如果需要）
+    additionalScrapeConfigs: []
+
+# Grafana 配置
+grafana:
+  enabled: true
+
+  # 管理员密码
+  adminPassword: "admin123"  # 生产环境请使用强密码或 Secret
+
+  # 持久化存储
+  persistence:
+    enabled: true
+    storageClassName: ""  # 使用默认 StorageClass
+    size: 5Gi
+    accessModes:
+      - ReadWriteOnce
+
+  # 子路径配置（支持 /grafana 访问）
+  grafana.ini:
+    server:
+      root_url: "https://monitor.omniverseai.net/grafana"
+      serve_from_sub_path: true
+
+  # Ingress 配置已禁用，使用统一的 Ingress 配置
+  ingress:
+    enabled: false
+
+  # 资源配置
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  # 数据源配置（自动添加 Prometheus 和 Loki）
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      url: http://loki.observability.svc.cluster.local:3100
+      access: proxy
+      isDefault: false
+      jsonData:
+        maxLines: 1000
+
+  # Dashboard 配置
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: 'default'
+          orgId: 1
+          folder: ''
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/default
+
+  # 预置 Dashboard（常用的 k8s 监控面板）
+  dashboards:
+    default:
+      kubernetes-cluster:
+        gnetId: 7249
+        revision: 1
+        datasource: Prometheus
+      node-exporter:
+        gnetId: 1860
+        revision: 27
+        datasource: Prometheus
+      ingress-nginx:
+        gnetId: 9614
+        revision: 1
+        datasource: Prometheus
+
+# AlertManager 配置
+alertmanager:
+  enabled: true
+
+  alertmanagerSpec:
+    # 持久化存储
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: ""  # 使用默认 StorageClass
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 2Gi
+
+    # 子路径配置（支持 /alertmanager 访问）
+    externalUrl: "https://monitor.omniverseai.net/alertmanager"
+    routePrefix: /
+
+    # 资源配置
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+
+  # 告警配置（示例）
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      group_by: ['alertname', 'cluster', 'service']
+      group_wait: 10s
+      group_interval: 10s
+      repeat_interval: 12h
+      receiver: 'null'
+      routes:
+        - match:
+            alertname: Watchdog
+          receiver: 'null'
+    receivers:
+      - name: 'null'
+
+# Prometheus Operator 配置
+prometheusOperator:
+  enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+  # 完全禁用 admission webhook（开发环境不需要，大幅加速部署）
+  admissionWebhooks:
+    enabled: false
+    # 确保不创建任何 webhook 相关资源
+    patch:
+      enabled: false
+    deployment:
+      enabled: false
+    service:
+      enabled: false
+    certManager:
+      enabled: false
+
+  # 镜像拉取策略优化
+  image:
+    pullPolicy: IfNotPresent
+
+  # TLS 配置
+  tls:
+    enabled: false
+
+# Node Exporter（主机指标采集）
+nodeExporter:
+  enabled: true
+
+# Kube State Metrics（k8s 对象状态指标）
+kubeStateMetrics:
+  enabled: true
+
+# 默认的告警规则
+defaultRules:
+  create: true
+  rules:
+    alertmanager: true
+    etcd: false  # OrbStack k8s 可能没有 etcd 暴露
+    configReloaders: true
+    general: true
+    k8s: true
+    kubeApiserverAvailability: true
+    kubeApiserverSlos: false
+    kubelet: true
+    kubeProxy: false  # 根据实际情况调整
+    kubePrometheusGeneral: true
+    kubePrometheusNodeRecording: true
+    kubernetesApps: true
+    kubernetesResources: true
+    kubernetesStorage: true
+    kubernetesSystem: true
+    node: true
+    nodeExporterAlerting: true
+    nodeExporterRecording: true
+    prometheus: true
+    prometheusOperator: true
+
+# 全局镜像拉取策略优化
+global:
+  imagePullSecrets: []
+  imageRegistry: ""
+
+# 组件级别的镜像拉取策略优化
+prometheusOperator:
+  image:
+    pullPolicy: IfNotPresent
+  prometheusConfigReloader:
+    image:
+      pullPolicy: IfNotPresent
+
+prometheus:
+  prometheusSpec:
+    image:
+      pullPolicy: IfNotPresent
+
+grafana:
+  image:
+    pullPolicy: IfNotPresent
+  sidecar:
+    image:
+      pullPolicy: IfNotPresent
+
+alertmanager:
+  alertmanagerSpec:
+    image:
+      pullPolicy: IfNotPresent

@@ -1,0 +1,34 @@
+# Temporary files
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Secrets and sensitive data
+*.key
+*.crt
+*.pem
+*secret*
+*.env
+
+# Backup files
+*.backup
+*.bak
+*.tmp
+
+# Helm charts cache
+charts/
+*.tgz
+
+# Kubectl temporary files
+/tmp/
+
+# IDE files
+.vscode/
+.idea/
+*.iml
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride

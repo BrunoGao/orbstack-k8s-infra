@@ -1,0 +1,75 @@
+# Redis values for OrbStack k8s
+# 作为统一的缓存、Session、简单队列服务
+
+# 架构：standalone（单机模式，开发环境足够）
+architecture: standalone
+
+auth:
+  enabled: true
+  password: "redis123"  # 生产环境请使用强密码或 Secret
+
+# Master 配置
+master:
+  # 持久化
+  persistence:
+    enabled: true
+    storageClass: ""  # 使用默认 StorageClass
+    size: 8Gi
+    accessModes:
+      - ReadWriteOnce
+
+  # 资源配置
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 1Gi
+
+  # 配置参数
+  configuration: |
+    # 最大内存限制
+    maxmemory 512mb
+    # 内存淘汰策略：LRU 删除最近最少使用的 key
+    maxmemory-policy allkeys-lru
+    # 启用 AOF 持久化
+    appendonly yes
+    # AOF 同步策略
+    appendfsync everysec
+    # 数据库数量（不同业务使用不同 DB）
+    databases 16
+
+# 服务配置
+service:
+  type: ClusterIP
+  ports:
+    redis: 6379
+
+# Metrics 配置（Prometheus 监控）
+metrics:
+  enabled: true
+  serviceMonitor:
+    enabled: true
+    namespace: data
+    labels:
+      release: monitoring
+
+# 网络策略（开发环境可以先关闭）
+networkPolicy:
+  enabled: false
+
+# 不启用副本（单机模式）
+replica:
+  replicaCount: 0
+
+# 不启用哨兵模式
+sentinel:
+  enabled: false
+
+# 注释说明不同业务使用的 DB index
+# DB 0: 健康平台 (health)
+# DB 1: 股票推荐 (stock)
+# DB 2: 学习助手 (learn)
+# DB 3: AI 服务 (ai)
+# DB 4-15: 预留

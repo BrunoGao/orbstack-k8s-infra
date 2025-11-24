@@ -1,0 +1,175 @@
+# Loki Stack values for OrbStack k8s
+# 统一的日志采集和查询平台
+
+# Loki 配置
+loki:
+  enabled: true
+
+  # 持久化配置
+  persistence:
+    enabled: true
+    storageClassName: ""  # 使用默认 StorageClass
+    size: 10Gi
+    accessModes:
+      - ReadWriteOnce
+
+  # 资源配置
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+
+  # Loki 配置
+  config:
+    auth_enabled: false
+
+    ingester:
+      chunk_idle_period: 3m
+      chunk_block_size: 262144
+      chunk_retain_period: 1m
+      max_transfer_retries: 0
+      lifecycler:
+        ring:
+          kvstore:
+            store: inmemory
+          replication_factor: 1
+
+    limits_config:
+      enforce_metric_name: false
+      reject_old_samples: true
+      reject_old_samples_max_age: 168h
+      max_entries_limit_per_query: 5000
+      max_query_series: 500
+      max_query_parallelism: 32
+
+    schema_config:
+      configs:
+        - from: 2020-10-24
+          store: boltdb-shipper
+          object_store: filesystem
+          schema: v11
+          index:
+            prefix: index_
+            period: 24h
+
+    server:
+      http_listen_port: 3100
+
+    storage_config:
+      boltdb_shipper:
+        active_index_directory: /data/loki/boltdb-shipper-active
+        cache_location: /data/loki/boltdb-shipper-cache
+        cache_ttl: 24h
+        shared_store: filesystem
+      filesystem:
+        directory: /data/loki/chunks
+
+    chunk_store_config:
+      max_look_back_period: 0s
+
+    table_manager:
+      retention_deletes_enabled: false
+      retention_period: 0s
+
+    compactor:
+      working_directory: /data/loki/boltdb-shipper-compactor
+      shared_store: filesystem
+
+  # 服务配置
+  service:
+    type: ClusterIP
+    port: 3100
+
+# Promtail 配置（日志采集 Agent）
+promtail:
+  enabled: true
+
+  # 资源配置
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      cpu: 200m
+      memory: 256Mi
+
+  # Promtail 配置
+  config:
+    logLevel: info
+    serverPort: 3101
+
+    clients:
+      - url: http://{{ .Release.Name }}.{{ .Release.Namespace }}.svc.cluster.local:3100/loki/api/v1/push
+
+    positions:
+      filename: /run/promtail/positions.yaml
+
+    scrape_configs:
+      # 采集所有 Pod 日志
+      - job_name: kubernetes-pods
+        kubernetes_sd_configs:
+          - role: pod
+
+        pipeline_stages:
+          - cri: {}
+
+        relabel_configs:
+          # 只采集运行中的 Pod
+          - source_labels:
+              - __meta_kubernetes_pod_phase
+            action: keep
+            regex: Running
+
+          # 添加 namespace 标签
+          - source_labels:
+              - __meta_kubernetes_namespace
+            target_label: namespace
+
+          # 添加 pod 名称标签
+          - source_labels:
+              - __meta_kubernetes_pod_name
+            target_label: pod
+
+          # 添加 container 名称标签
+          - source_labels:
+              - __meta_kubernetes_pod_container_name
+            target_label: container
+
+          # 添加 app 标签
+          - source_labels:
+              - __meta_kubernetes_pod_label_app
+            target_label: app
+
+          # 路径设置
+          - replacement: /var/log/pods/*$1/*.log
+            separator: /
+            source_labels:
+              - __meta_kubernetes_pod_uid
+              - __meta_kubernetes_pod_container_name
+            target_label: __path__
+
+  # DaemonSet 配置（每个节点一个 Promtail）
+  daemonset:
+    enabled: true
+
+# Fluent Bit（备选，默认关闭，用 Promtail 即可）
+fluent-bit:
+  enabled: false
+
+# Grafana（由 kube-prometheus-stack 提供，这里不重复安装）
+grafana:
+  enabled: false
+
+# Prometheus（由 kube-prometheus-stack 提供）
+prometheus:
+  enabled: false
+
+# ServiceMonitor（暴露 metrics 给 Prometheus）
+serviceMonitor:
+  enabled: true
+  namespace: observability
+  labels:
+    release: monitoring

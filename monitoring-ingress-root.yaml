@@ -1,0 +1,29 @@
+---
+# 根路径 Ingress - 重定向到 Grafana
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monitoring-root
+  namespace: observability
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    # 使用 app-root 重定向根路径到 /grafana
+    nginx.ingress.kubernetes.io/app-root: /grafana/
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - monitor.omniverseai.net
+    secretName: monitor-tls
+  rules:
+  - host: monitor.omniverseai.net
+    http:
+      paths:
+      - path: /
+        pathType: Exact
+        backend:
+          service:
+            name: monitoring-grafana
+            port:
+              number: 80

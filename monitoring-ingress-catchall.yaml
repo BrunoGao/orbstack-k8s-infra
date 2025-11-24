@@ -1,0 +1,31 @@
+---
+# Catch-all Ingress - 捕获其他路径并重定向到 Grafana
+# 优先级最低，匹配所有未被其他 Ingress 处理的路径
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: monitoring-catchall
+  namespace: observability
+  annotations:
+    cert-manager.io/cluster-issuer: "letsencrypt-prod"
+    nginx.ingress.kubernetes.io/ssl-redirect: "false"
+    # 添加 /grafana 前缀
+    nginx.ingress.kubernetes.io/rewrite-target: /grafana$1
+spec:
+  ingressClassName: nginx
+  tls:
+  - hosts:
+    - monitor.omniverseai.net
+    secretName: monitor-tls
+  rules:
+  - host: monitor.omniverseai.net
+    http:
+      paths:
+      # 捕获所有其他路径（如 /login, /api, etc）并加上 /grafana 前缀
+      - path: /(.*)
+        pathType: ImplementationSpecific
+        backend:
+          service:
+            name: monitoring-grafana
+            port:
+              number: 80

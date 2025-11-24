@@ -1,0 +1,215 @@
+# kube-prometheus-stack values for OrbStack k8s
+# 统一的监控和告警平台
+
+# Prometheus 配置
+prometheus:
+  enabled: true
+
+  prometheusSpec:
+    # 数据保留时间
+    retention: 15d
+    retentionSize: "10GB"
+
+    # 持久化存储
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: "local-path"  # 使用 local-path StorageClass
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 20Gi
+
+    # 资源配置
+    resources:
+      requests:
+        cpu: 200m
+        memory: 512Mi
+      limits:
+        cpu: 2000m
+        memory: 2Gi
+
+    # 监控所有 namespace 的 ServiceMonitor
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+
+    # 额外的抓取配置（如果需要）
+    additionalScrapeConfigs: []
+
+# Grafana 配置
+grafana:
+  enabled: true
+
+  # 管理员密码
+  adminPassword: "admin123"  # 生产环境请使用强密码或 Secret
+
+  # 持久化存储
+  persistence:
+    enabled: true
+    storageClassName: "local-path"  # 使用 local-path StorageClass
+    size: 5Gi
+    accessModes:
+      - ReadWriteOnce
+
+  # Ingress 配置（通过域名访问）
+  ingress:
+    enabled: true
+    ingressClassName: nginx
+    hosts:
+      - monitor.omniverseai.net
+    path: /
+    pathType: Prefix
+    annotations:
+      cert-manager.io/cluster-issuer: "letsencrypt-prod"  # 如果配置了 cert-manager
+    tls:
+      - secretName: monitor-tls
+        hosts:
+          - monitor.omniverseai.net
+
+  # 资源配置
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      cpu: 500m
+      memory: 512Mi
+
+  # 数据源配置（自动添加 Prometheus 和 Loki）
+  additionalDataSources:
+    - name: Loki
+      type: loki
+      url: http://loki.observability.svc.cluster.local:3100
+      access: proxy
+      isDefault: false
+      jsonData:
+        maxLines: 1000
+
+  # Dashboard 配置
+  dashboardProviders:
+    dashboardproviders.yaml:
+      apiVersion: 1
+      providers:
+        - name: 'default'
+          orgId: 1
+          folder: ''
+          type: file
+          disableDeletion: false
+          editable: true
+          options:
+            path: /var/lib/grafana/dashboards/default
+
+  # 预置 Dashboard（常用的 k8s 监控面板）
+  dashboards:
+    default:
+      kubernetes-cluster:
+        gnetId: 7249
+        revision: 1
+        datasource: Prometheus
+      node-exporter:
+        gnetId: 1860
+        revision: 27
+        datasource: Prometheus
+      ingress-nginx:
+        gnetId: 9614
+        revision: 1
+        datasource: Prometheus
+
+# AlertManager 配置
+alertmanager:
+  enabled: true
+
+  alertmanagerSpec:
+    # 持久化存储
+    storage:
+      volumeClaimTemplate:
+        spec:
+          storageClassName: "local-path"  # 使用 local-path StorageClass
+          accessModes: ["ReadWriteOnce"]
+          resources:
+            requests:
+              storage: 2Gi
+
+    # 资源配置
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: 200m
+        memory: 256Mi
+
+  # 告警配置（示例）
+  config:
+    global:
+      resolve_timeout: 5m
+    route:
+      group_by: ['alertname', 'cluster', 'service']
+      group_wait: 10s
+      group_interval: 10s
+      repeat_interval: 12h
+      receiver: 'null'
+      routes:
+        - match:
+            alertname: Watchdog
+          receiver: 'null'
+    receivers:
+      - name: 'null'
+
+# Prometheus Operator 配置
+prometheusOperator:
+  enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+  # 禁用 admission webhook（开发环境不需要，避免镜像拉取超时）
+  admissionWebhooks:
+    enabled: false
+    # 确保不创建任何 webhook 资源
+    patch:
+      enabled: false
+    deployment:
+      enabled: false
+    service:
+      enabled: false
+    certManager:
+      enabled: false
+
+# Node Exporter（主机指标采集）
+nodeExporter:
+  enabled: true
+
+# Kube State Metrics（k8s 对象状态指标）
+kubeStateMetrics:
+  enabled: true
+
+
+# 默认的告警规则
+defaultRules:
+  create: true
+  rules:
+    alertmanager: true
+    etcd: false  # OrbStack k8s 可能没有 etcd 暴露
+    configReloaders: true
+    general: true
+    k8s: true
+    kubeApiserverAvailability: true
+    kubeApiserverSlos: false
+    kubelet: true
+    kubeProxy: false  # 根据实际情况调整
+    kubePrometheusGeneral: true
+    kubePrometheusNodeRecording: true
+    kubernetesApps: true
+    kubernetesResources: true
+    kubernetesStorage: true
+    kubernetesSystem: true
+    node: true
+    nodeExporterAlerting: true
+    nodeExporterRecording: true
+    prometheus: true
+    prometheusOperator: true

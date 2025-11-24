@@ -1,0 +1,71 @@
+# ingress-nginx values for OrbStack k8s
+# 绑定到宿主机 30080 端口，接收来自 Contabo 的流量
+
+controller:
+  # 使用 hostNetwork 模式，让 nginx 直接监听宿主机网络
+  hostNetwork: true
+  dnsPolicy: ClusterFirstWithHostNet
+
+  # 不使用 NodePort，因为用了 hostNetwork
+  service:
+    type: ClusterIP
+    # 内部服务端口
+    ports:
+      http: 80
+      https: 443
+
+  # 容器监听端口
+  containerPort:
+    http: 30080
+    https: 30443
+
+  # 资源限制（Mac Studio 性能够，给足资源）
+  resources:
+    requests:
+      cpu: 200m
+      memory: 256Mi
+    limits:
+      cpu: 1000m
+      memory: 512Mi
+
+  # 副本数（单节点 k8s，保持 1 个）
+  replicaCount: 1
+
+  # 配置优化
+  config:
+    # 客户端请求体大小（支持文件上传）
+    proxy-body-size: "100m"
+    # 真实 IP 传递
+    use-forwarded-headers: "true"
+    compute-full-forwarded-for: "true"
+    # 日志格式
+    log-format-upstream: '$remote_addr - $remote_user [$time_local] "$request" $status $body_bytes_sent "$http_referer" "$http_user_agent" $request_length $request_time [$proxy_upstream_name] [$proxy_alternative_upstream_name] $upstream_addr $upstream_response_length $upstream_response_time $upstream_status $req_id'
+
+  # Metrics 暴露给 Prometheus
+  metrics:
+    enabled: true
+    serviceMonitor:
+      enabled: true
+      namespace: infra
+
+  # 允许从所有 namespace 读取 Ingress 资源
+  watchIngressWithoutClass: false
+  ingressClassResource:
+    name: nginx
+    enabled: true
+    default: true
+
+  # 禁用 admission webhook（开发环境不需要，可加快部署）
+  admissionWebhooks:
+    enabled: false
+
+# 默认后端（404 页面）
+defaultBackend:
+  enabled: true
+  resources:
+    requests:
+      cpu: 10m
+      memory: 20Mi
+    limits:
+      cpu: 50m
+      memory: 40Mi
